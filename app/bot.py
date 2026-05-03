@@ -2,6 +2,7 @@ import discord
 from discord import app_commands
 import os
 from dotenv import load_dotenv
+from db.init_db import init_db
 
 load_dotenv()
 
@@ -28,6 +29,7 @@ async def join(interaction: discord.Interaction):
 
 @client.event
 async def on_ready():
+    init_db()
     await tree.sync(guild=guild)
     print(f"Logged in as {client.user} (ID: {client.user.id})")
     print("Slash commands synced. /hello が使えるよ！")

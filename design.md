@@ -49,6 +49,14 @@
 /holdでイベント登録→/join→エバポ寄付→イベント参加ロール付与→結果入力→ロール解除・レート変動
 
 ### 内部仕様
+#### データベース
+|カラム名|説明|型|制約|
+|--|--|--|--|
+|id|ユーザー固有ID||INTEGER|PRIMARY KEY
+|intra name|ランキングに表示されるユーザ名|STRING|UNIQUE, NOT NULL|
+|rating|現在のレーティング|INTEGER|DEFAULT 1500|
+|last_used_doatioin_time|最後に使用した寄付の時間|TIME||
+#### 仕組み
 - レーティングはゼロサム
 - 寄付の確認の仕組みは、ユーザーはlastEvalatedTimeを持ち、"/join"時に更新される。
 - /join時に更新できる寄付データがなければ/joinに失敗する。

@@ -43,6 +43,24 @@ def insert_event(
         )
 
 
+def is_already_registered(event_id: int, discord_user_id: str) -> bool:
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM event_participants WHERE event_id = ? AND discord_user_id = ?",
+            (event_id, discord_user_id),
+        ).fetchone()
+    return row is not None
+
+
+def count_participants(event_id: int) -> int:
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM event_participants WHERE event_id = ?",
+            (event_id,),
+        ).fetchone()
+    return row[0]
+
+
 def add_participant(event_id: int, discord_user_id: str, username: str) -> None:
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(

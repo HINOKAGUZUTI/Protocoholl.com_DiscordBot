@@ -1,6 +1,6 @@
 import discord
 from discord import ui
-from db.event_db import Event, add_participant
+from db.event_db import Event, add_participant, is_already_registered, count_participants
 
 
 class EventSelect(ui.Select):
@@ -22,9 +22,23 @@ class EventSelect(ui.Select):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         ev = self._event_map[self.values[0]]
+        user_id = str(interaction.user.id)
+
+        if is_already_registered(ev.id, user_id):
+            await interaction.response.send_message(
+                f"「{ev.name}」にはすでに参加登録済みだよ", ephemeral=True
+            )
+            return
+
+        if ev.max_participants is not None and count_participants(ev.id) >= ev.max_participants:
+            await interaction.response.send_message(
+                f"「{ev.name}」は満員だよ（上限 {ev.max_participants}人）", ephemeral=True
+            )
+            return
+
         add_participant(
             event_id=ev.id,
-            discord_user_id=str(interaction.user.id),
+            discord_user_id=user_id,
             username=interaction.user.name,
         )
         cap = f"{ev.min_participants}〜{ev.max_participants if ev.max_participants else '∞'}人"

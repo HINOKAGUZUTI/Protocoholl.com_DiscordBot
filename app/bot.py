@@ -20,6 +20,12 @@ async def hello(interaction: discord.Interaction):
     await interaction.response.send_message("こんにちは！Botが動いてるよ 👋")
 
 
+@tree.command(name="join", description="参加コマンド", guild=guild)
+async def join(interaction: discord.Interaction):
+    user = interaction.user
+    await interaction.response.send_message(f"{user.name} が参加したよ！")
+
+
 @client.event
 async def on_ready():
     await tree.sync(guild=guild)

@@ -3,6 +3,7 @@ from discord import app_commands
 import os
 from dotenv import load_dotenv
 from db.init_db import init_db
+from cogs.event import EventGroup
 
 load_dotenv()
 
@@ -14,6 +15,8 @@ client = discord.Client(intents=intents)
 tree = app_commands.CommandTree(client)
 
 guild = discord.Object(id=int(GUILD_ID)) if GUILD_ID else None
+
+tree.add_command(EventGroup(), guild=guild)
 
 
 @tree.command(name="hello", description="挨拶するよ！", guild=guild)

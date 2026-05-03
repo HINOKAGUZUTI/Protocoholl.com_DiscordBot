@@ -14,7 +14,7 @@ def init_db() -> None:
             name            TEXT    NOT NULL,
             organizer       TEXT    NOT NULL,
             min_participants INTEGER NOT NULL,
-            max_participants INTEGER NOT NULL,
+            max_participants INTEGER,
             scheduled_start TEXT    NOT NULL,
             scheduled_end   TEXT    NOT NULL
         )

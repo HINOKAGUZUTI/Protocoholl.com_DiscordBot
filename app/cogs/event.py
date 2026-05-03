@@ -1,0 +1,186 @@
+import discord
+from discord import app_commands, ui
+from datetime import datetime
+from db.event_db import insert_event, get_all_events
+
+DATETIME_FORMAT = "%Y-%m-%d %H:%M"
+
+# Discord TextInput label の上限は45文字
+_LABELS = {
+    "name":  ("イベント名",          "⚠ イベント名: スペースのみ不可"),
+    "start": ("開始日時",            "⚠ 開始日時: 形式エラー"),
+    "end":   ("終了日時",            "⚠ 終了日時: 開始より前 or 形式エラー"),
+    "min_p": ("下限（省略=2）",      "⚠ 下限: 2以上の整数"),
+    "max_p": ("上限（省略=無制限）", "⚠ 上限: 2以上かつ下限以上"),
+}
+
+
+def _label(key: str, has_error: bool) -> str:
+    return _LABELS[key][1] if has_error else _LABELS[key][0]
+
+
+class _RetryView(ui.View):
+    def __init__(self, defaults: dict, field_errors: set):
+        super().__init__(timeout=180)
+        self._defaults = defaults
+        self._field_errors = field_errors
+
+    @ui.button(label="修正して再入力", style=discord.ButtonStyle.primary)
+    async def retry(self, interaction: discord.Interaction, _button: ui.Button) -> None:
+        await interaction.response.send_modal(
+            EventModal(defaults=self._defaults, field_errors=self._field_errors)
+        )
+
+
+class EventModal(ui.Modal, title="イベントを登録"):
+    def __init__(self, defaults: dict | None = None, field_errors: set | None = None):
+        super().__init__()
+        d = defaults or {}
+        e = field_errors or set()
+
+        self.event_name_input = ui.TextInput(
+            label=_label("name", "name" in e),
+            placeholder="コイントス",
+            default=d.get("name", ""),
+            max_length=100,
+        )
+        self.start_input = ui.TextInput(
+            label=_label("start", "start" in e),
+            placeholder="2026-05-04 12:00",
+            default=d.get("start", ""),
+        )
+        self.end_input = ui.TextInput(
+            label=_label("end", "end" in e),
+            placeholder="2026-05-04 14:00",
+            default=d.get("end", ""),
+        )
+        self.min_p_input = ui.TextInput(
+            label=_label("min_p", "min_p" in e),
+            required=False,
+            default=d.get("min_p", "2"),
+            max_length=4,
+        )
+        self.max_p_input = ui.TextInput(
+            label=_label("max_p", "max_p" in e),
+            required=False,
+            default=d.get("max_p", ""),
+            max_length=4,
+        )
+        for item in (
+            self.event_name_input,
+            self.start_input,
+            self.end_input,
+            self.min_p_input,
+            self.max_p_input,
+        ):
+            self.add_item(item)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        field_errors: set[str] = set()
+
+        name_val = self.event_name_input.value.strip()
+        if name_val == "":
+            field_errors.add("name")
+
+        start_dt = end_dt = None
+        try:
+            start_dt = datetime.strptime(self.start_input.value, DATETIME_FORMAT)
+        except ValueError:
+            field_errors.add("start")
+
+        try:
+            end_dt = datetime.strptime(self.end_input.value, DATETIME_FORMAT)
+        except ValueError:
+            field_errors.add("end")
+
+        if start_dt and end_dt and end_dt <= start_dt:
+            field_errors.add("end")
+
+        min_val = 2
+        if self.min_p_input.value.strip():
+            try:
+                min_val = int(self.min_p_input.value)
+                if min_val < 2:
+                    field_errors.add("min_p")
+            except ValueError:
+                field_errors.add("min_p")
+
+        max_val: int | None = None
+        if self.max_p_input.value.strip():
+            try:
+                max_val = int(self.max_p_input.value)
+                if max_val < 2 or max_val < min_val:
+                    field_errors.add("max_p")
+            except ValueError:
+                field_errors.add("max_p")
+
+        if field_errors:
+            defaults = {
+                "name":  self.event_name_input.value,
+                "start": self.start_input.value,
+                "end":   self.end_input.value,
+                "min_p": self.min_p_input.value,
+                "max_p": self.max_p_input.value,
+            }
+            error_lines = [f"・{_LABELS[k][1].lstrip('⚠ ')}" for k in field_errors]
+            view = _RetryView(defaults=defaults, field_errors=field_errors)
+            await interaction.response.send_message(
+                "入力内容にエラーがあります：\n" + "\n".join(error_lines),
+                view=view,
+                ephemeral=True,
+            )
+            return
+
+        insert_event(
+            name=name_val,
+            organizer=interaction.user.name,
+            min_participants=min_val,
+            max_participants=max_val,
+            scheduled_start=start_dt,
+            scheduled_end=end_dt,
+        )
+
+        cap = f"{min_val}〜{max_val if max_val else '∞'}人"
+        embed = discord.Embed(title="イベントを登録したよ！", color=discord.Color.green())
+        embed.add_field(name="イベント名", value=name_val, inline=False)
+        embed.add_field(name="主催者", value=interaction.user.name, inline=True)
+        embed.add_field(name="参加人数", value=cap, inline=True)
+        embed.add_field(
+            name="日時",
+            value=(
+                f"{start_dt.strftime('%Y/%m/%d %H:%M')} 〜 "
+                f"{end_dt.strftime('%H:%M')}"
+            ),
+            inline=False,
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+class EventGroup(app_commands.Group, name="event", description="イベント管理"):
+    @app_commands.command(name="add", description="イベントを登録する")
+    async def add(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(EventModal())
+
+    @app_commands.command(name="list", description="登録済みイベントの一覧を表示する")
+    async def list_events(self, interaction: discord.Interaction) -> None:
+        events = get_all_events()
+        if not events:
+            await interaction.response.send_message(
+                "登録されているイベントはないよ", ephemeral=True
+            )
+            return
+
+        embed = discord.Embed(title="イベント一覧", color=discord.Color.blue())
+        for ev in events:
+            cap = f"{ev.min_participants}〜{ev.max_participants if ev.max_participants else '∞'}人"
+            embed.add_field(
+                name=f"#{ev.id}　{ev.name}",
+                value=(
+                    f"主催: {ev.organizer}\n"
+                    f"日時: {ev.scheduled_start.strftime('%Y/%m/%d %H:%M')} 〜 "
+                    f"{ev.scheduled_end.strftime('%H:%M')}\n"
+                    f"参加人数: {cap}"
+                ),
+                inline=False,
+            )
+        await interaction.response.send_message(embed=embed)

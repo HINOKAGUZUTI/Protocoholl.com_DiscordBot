@@ -1,7 +1,11 @@
 import discord
 from discord import app_commands, ui
 from datetime import datetime
-from db.event_db import insert_event, get_all_events
+from db.event_db import (
+    insert_event, get_all_events,
+    get_events_by_organizer, get_participants_by_event,
+    Event,
+)
 
 DATETIME_FORMAT = "%Y-%m-%d %H:%M"
 
@@ -156,10 +160,72 @@ class EventModal(ui.Modal, title="イベントを登録"):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+def _build_participants_embed(ev: Event) -> discord.Embed:
+    participants = get_participants_by_event(ev.id)
+    cap = f"{ev.min_participants}〜{ev.max_participants if ev.max_participants else '∞'}人"
+    embed = discord.Embed(
+        title=f"#{ev.id}　{ev.name}",
+        color=discord.Color.blurple(),
+    )
+    embed.add_field(name="日時", value=f"{ev.scheduled_start.strftime('%Y/%m/%d %H:%M')} 〜 {ev.scheduled_end.strftime('%H:%M')}", inline=False)
+    embed.add_field(name="参加人数枠", value=cap, inline=True)
+    embed.add_field(name="登録済み", value=f"{len(participants)}人", inline=True)
+    if participants:
+        names = "\n".join(
+            f"{i+1}. {p.username}　({p.joined_at.strftime('%m/%d %H:%M')} 登録)"
+            for i, p in enumerate(participants)
+        )
+        embed.add_field(name="参加者", value=names, inline=False)
+    else:
+        embed.add_field(name="参加者", value="まだいないよ", inline=False)
+    return embed
+
+
+class _ManageSelect(ui.Select):
+    def __init__(self, events: list[Event]):
+        options = [discord.SelectOption(label="全て表示", value="all", description="全イベントの参加者を表示")]
+        options += [
+            discord.SelectOption(
+                label=ev.name[:100],
+                value=str(ev.id),
+                description=f"{ev.scheduled_start.strftime('%Y/%m/%d %H:%M')} 〜 {ev.scheduled_end.strftime('%H:%M')}"[:100],
+            )
+            for ev in events[:24]  # "全て表示" 分を引いた上限
+        ]
+        super().__init__(placeholder="イベントを選んでね", options=options)
+        self._events = events
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        if self.values[0] == "all":
+            embeds = [_build_participants_embed(ev) for ev in self._events]
+            await interaction.response.send_message(embeds=embeds[:10], ephemeral=True)
+        else:
+            ev = next(e for e in self._events if str(e.id) == self.values[0])
+            await interaction.response.send_message(embed=_build_participants_embed(ev), ephemeral=True)
+
+
+class _ManageView(ui.View):
+    def __init__(self, events: list[Event]):
+        super().__init__(timeout=180)
+        self.add_item(_ManageSelect(events))
+
+
 class EventGroup(app_commands.Group, name="event", description="イベント管理"):
     @app_commands.command(name="add", description="イベントを登録する")
     async def add(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(EventModal())
+
+    @app_commands.command(name="manage", description="自分のイベントの参加者を確認する")
+    async def manage(self, interaction: discord.Interaction) -> None:
+        events = get_events_by_organizer(interaction.user.name)
+        if not events:
+            await interaction.response.send_message("あなたが立てたイベントはないよ", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            "確認するイベントを選んでね",
+            view=_ManageView(events),
+            ephemeral=True,
+        )
 
     @app_commands.command(name="list", description="登録済みイベントの一覧を表示する")
     async def list_events(self, interaction: discord.Interaction) -> None:

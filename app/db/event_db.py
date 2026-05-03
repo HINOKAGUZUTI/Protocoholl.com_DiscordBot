@@ -54,6 +54,55 @@ def add_participant(event_id: int, discord_user_id: str, username: str) -> None:
         )
 
 
+@dataclass
+class Participant:
+    id: int
+    event_id: int
+    discord_user_id: str
+    username: str
+    joined_at: datetime
+
+
+def get_events_by_organizer(organizer: str) -> list[Event]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM events WHERE organizer = ? ORDER BY scheduled_start",
+            (organizer,),
+        ).fetchall()
+    return [
+        Event(
+            id=r["id"],
+            name=r["name"],
+            organizer=r["organizer"],
+            min_participants=r["min_participants"],
+            max_participants=r["max_participants"],
+            scheduled_start=datetime.fromisoformat(r["scheduled_start"]),
+            scheduled_end=datetime.fromisoformat(r["scheduled_end"]),
+        )
+        for r in rows
+    ]
+
+
+def get_participants_by_event(event_id: int) -> list[Participant]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM event_participants WHERE event_id = ? ORDER BY joined_at",
+            (event_id,),
+        ).fetchall()
+    return [
+        Participant(
+            id=r["id"],
+            event_id=r["event_id"],
+            discord_user_id=r["discord_user_id"],
+            username=r["username"],
+            joined_at=datetime.fromisoformat(r["joined_at"]),
+        )
+        for r in rows
+    ]
+
+
 def get_all_events() -> list[Event]:
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row

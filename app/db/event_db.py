@@ -61,6 +61,12 @@ def count_participants(event_id: int) -> int:
     return row[0]
 
 
+def delete_event(event_id: int) -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("DELETE FROM event_participants WHERE event_id = ?", (event_id,))
+        conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
+
+
 def add_participant(event_id: int, discord_user_id: str, username: str) -> None:
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(

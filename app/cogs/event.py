@@ -4,7 +4,7 @@ from datetime import datetime
 from db.event_db import (
     insert_event, get_all_events,
     get_events_by_organizer, get_participants_by_event,
-    Event,
+    delete_event, Event,
 )
 
 DATETIME_FORMAT = "%Y-%m-%d %H:%M"
@@ -181,6 +181,37 @@ def _build_participants_embed(ev: Event) -> discord.Embed:
     return embed
 
 
+class _ConfirmDeleteView(ui.View):
+    def __init__(self, ev: Event):
+        super().__init__(timeout=60)
+        self._ev = ev
+
+    @ui.button(label="削除する", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, _button: ui.Button) -> None:
+        delete_event(self._ev.id)
+        await interaction.response.send_message(
+            f"「{self._ev.name}」を削除したよ", ephemeral=True
+        )
+
+    @ui.button(label="キャンセル", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, _button: ui.Button) -> None:
+        await interaction.response.send_message("キャンセルしたよ", ephemeral=True)
+
+
+class _DeleteView(ui.View):
+    def __init__(self, ev: Event):
+        super().__init__(timeout=180)
+        self._ev = ev
+
+    @ui.button(label="このイベントを削除", style=discord.ButtonStyle.danger)
+    async def delete(self, interaction: discord.Interaction, _button: ui.Button) -> None:
+        await interaction.response.send_message(
+            f"「{self._ev.name}」を本当に削除しますか？",
+            view=_ConfirmDeleteView(self._ev),
+            ephemeral=True,
+        )
+
+
 class _ManageSelect(ui.Select):
     def __init__(self, events: list[Event]):
         options = [discord.SelectOption(label="全て表示", value="all", description="全イベントの参加者を表示")]
@@ -201,7 +232,11 @@ class _ManageSelect(ui.Select):
             await interaction.response.send_message(embeds=embeds[:10], ephemeral=True)
         else:
             ev = next(e for e in self._events if str(e.id) == self.values[0])
-            await interaction.response.send_message(embed=_build_participants_embed(ev), ephemeral=True)
+            await interaction.response.send_message(
+                embed=_build_participants_embed(ev),
+                view=_DeleteView(ev),
+                ephemeral=True,
+            )
 
 
 class _ManageView(ui.View):

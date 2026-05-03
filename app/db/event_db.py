@@ -43,6 +43,17 @@ def insert_event(
         )
 
 
+def add_participant(event_id: int, discord_user_id: str, username: str) -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO event_participants (event_id, discord_user_id, username)
+            VALUES (?, ?, ?)
+            """,
+            (event_id, discord_user_id, username),
+        )
+
+
 def get_all_events() -> list[Event]:
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row

@@ -20,6 +20,16 @@ def init_db() -> None:
         )
     """)
 
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS event_participants (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id        INTEGER NOT NULL REFERENCES events(id),
+            discord_user_id TEXT    NOT NULL,
+            username        TEXT    NOT NULL,
+            joined_at       TEXT    NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+
     conn.commit()
     conn.close()
 

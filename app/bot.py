@@ -4,6 +4,8 @@ import os
 from dotenv import load_dotenv
 from db.init_db import init_db
 from cogs.event import EventGroup
+from cogs.join import JoinView
+from db.event_db import get_all_events
 
 load_dotenv()
 
@@ -24,10 +26,17 @@ async def hello(interaction: discord.Interaction):
     await interaction.response.send_message("こんにちは！Botが動いてるよ 👋")
 
 
-@tree.command(name="join", description="参加コマンド", guild=guild)
+@tree.command(name="join", description="イベントに参加する", guild=guild)
 async def join(interaction: discord.Interaction):
-    user = interaction.user
-    await interaction.response.send_message(f"{user.name} が参加したよ！")
+    events = get_all_events()
+    if not events:
+        await interaction.response.send_message("参加できるイベントがないよ", ephemeral=True)
+        return
+    await interaction.response.send_message(
+        "参加するイベントを選んでね",
+        view=JoinView(events),
+        ephemeral=True,
+    )
 
 
 @client.event

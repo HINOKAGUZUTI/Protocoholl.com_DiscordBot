@@ -30,6 +30,11 @@ def init_db() -> None:
         )
     """)
 
+    # マイグレーション: status カラムが未存在なら追加
+    columns = [row[1] for row in cur.execute("PRAGMA table_info(events)").fetchall()]
+    if "status" not in columns:
+        cur.execute("ALTER TABLE events ADD COLUMN status TEXT NOT NULL DEFAULT 'open'")
+
     conn.commit()
     conn.close()
 

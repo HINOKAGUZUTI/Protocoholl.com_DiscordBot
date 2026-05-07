@@ -15,7 +15,32 @@ class Event:
     max_participants: int | None
     scheduled_start: datetime
     scheduled_end: datetime
+    status: str  # 'open' | 'closed'
 
+
+@dataclass
+class Participant:
+    id: int
+    event_id: int
+    discord_user_id: str
+    username: str
+    joined_at: datetime
+
+
+def _row_to_event(r: sqlite3.Row) -> Event:
+    return Event(
+        id=r["id"],
+        name=r["name"],
+        organizer=r["organizer"],
+        min_participants=r["min_participants"],
+        max_participants=r["max_participants"],
+        scheduled_start=datetime.fromisoformat(r["scheduled_start"]),
+        scheduled_end=datetime.fromisoformat(r["scheduled_end"]),
+        status=r["status"],
+    )
+
+
+# ── イベント ────────────────────────────────────────────
 
 def insert_event(
     name: str,
@@ -43,6 +68,80 @@ def insert_event(
         )
 
 
+def delete_event(event_id: int) -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("DELETE FROM event_participants WHERE event_id = ?", (event_id,))
+        conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
+
+
+def close_event(event_id: int) -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("UPDATE events SET status = 'closed' WHERE id = ?", (event_id,))
+
+
+def get_all_events() -> list[Event]:
+    """受付中（open）のイベントのみ返す。"""
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM events WHERE status = 'open' ORDER BY scheduled_start"
+        ).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
+def get_all_events_including_closed() -> list[Event]:
+    """受付終了を含む全イベントを返す。"""
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM events ORDER BY scheduled_start"
+        ).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
+def get_events_by_organizer(organizer: str) -> list[Event]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM events WHERE organizer = ? ORDER BY scheduled_start",
+            (organizer,),
+        ).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
+def get_closeable_events(organizer: str) -> list[Event]:
+    """主催者が自分 かつ open かつ 下限人数を満たしているイベントを返す。"""
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT e.* FROM events e
+            WHERE e.organizer = ?
+              AND e.status = 'open'
+              AND (
+                SELECT COUNT(*) FROM event_participants
+                WHERE event_id = e.id
+              ) >= e.min_participants
+            ORDER BY e.scheduled_start
+            """,
+            (organizer,),
+        ).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
+# ── 参加者 ────────────────────────────────────────────
+
+def add_participant(event_id: int, discord_user_id: str, username: str) -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO event_participants (event_id, discord_user_id, username)
+            VALUES (?, ?, ?)
+            """,
+            (event_id, discord_user_id, username),
+        )
+
+
 def is_already_registered(event_id: int, discord_user_id: str) -> bool:
     with sqlite3.connect(DB_PATH) as conn:
         row = conn.execute(
@@ -61,53 +160,6 @@ def count_participants(event_id: int) -> int:
     return row[0]
 
 
-def delete_event(event_id: int) -> None:
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute("DELETE FROM event_participants WHERE event_id = ?", (event_id,))
-        conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
-
-
-def add_participant(event_id: int, discord_user_id: str, username: str) -> None:
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            """
-            INSERT INTO event_participants (event_id, discord_user_id, username)
-            VALUES (?, ?, ?)
-            """,
-            (event_id, discord_user_id, username),
-        )
-
-
-@dataclass
-class Participant:
-    id: int
-    event_id: int
-    discord_user_id: str
-    username: str
-    joined_at: datetime
-
-
-def get_events_by_organizer(organizer: str) -> list[Event]:
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT * FROM events WHERE organizer = ? ORDER BY scheduled_start",
-            (organizer,),
-        ).fetchall()
-    return [
-        Event(
-            id=r["id"],
-            name=r["name"],
-            organizer=r["organizer"],
-            min_participants=r["min_participants"],
-            max_participants=r["max_participants"],
-            scheduled_start=datetime.fromisoformat(r["scheduled_start"]),
-            scheduled_end=datetime.fromisoformat(r["scheduled_end"]),
-        )
-        for r in rows
-    ]
-
-
 def get_participants_by_event(event_id: int) -> list[Participant]:
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
@@ -122,26 +174,6 @@ def get_participants_by_event(event_id: int) -> list[Participant]:
             discord_user_id=r["discord_user_id"],
             username=r["username"],
             joined_at=datetime.fromisoformat(r["joined_at"]),
-        )
-        for r in rows
-    ]
-
-
-def get_all_events() -> list[Event]:
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT * FROM events ORDER BY scheduled_start"
-        ).fetchall()
-    return [
-        Event(
-            id=r["id"],
-            name=r["name"],
-            organizer=r["organizer"],
-            min_participants=r["min_participants"],
-            max_participants=r["max_participants"],
-            scheduled_start=datetime.fromisoformat(r["scheduled_start"]),
-            scheduled_end=datetime.fromisoformat(r["scheduled_end"]),
         )
         for r in rows
     ]

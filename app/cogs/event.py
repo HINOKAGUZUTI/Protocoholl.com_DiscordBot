@@ -4,8 +4,10 @@ from datetime import datetime
 from db.event_db import (
     insert_event, get_all_events, get_all_events_including_closed,
     get_events_by_organizer, get_participants_by_event,
-    delete_event, close_event, get_closeable_events, Event,
+    delete_event, close_event, get_closeable_events,
+    get_closed_events_by_organizer, Event,
 )
+from cogs.result import ResultEventSelectView
 
 DATETIME_FORMAT = "%Y-%m-%d %H:%M"
 
@@ -160,14 +162,22 @@ class EventModal(ui.Modal, title="イベントを登録"):
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+_STATUS_LABEL = {"open": "受付中", "closed": "受付終了", "finished": "結果入力済み"}
+_STATUS_COLOR = {
+    "open":     discord.Color.blurple(),
+    "closed":   discord.Color.dark_grey(),
+    "finished": discord.Color.gold(),
+}
+
+
 def _build_participants_embed(ev: Event) -> discord.Embed:
     participants = get_participants_by_event(ev.id)
     cap = f"{ev.min_participants}〜{ev.max_participants if ev.max_participants else '∞'}人"
-    status_label = "受付中" if ev.status == "open" else "受付終了"
     embed = discord.Embed(
         title=f"#{ev.id}　{ev.name}",
-        color=discord.Color.blurple() if ev.status == "open" else discord.Color.dark_grey(),
+        color=_STATUS_COLOR.get(ev.status, discord.Color.dark_grey()),
     )
+    status_label = _STATUS_LABEL.get(ev.status, ev.status)
     embed.add_field(name="ステータス", value=status_label, inline=False)
     embed.add_field(name="日時", value=f"{ev.scheduled_start.strftime('%Y/%m/%d %H:%M')} 〜 {ev.scheduled_end.strftime('%H:%M')}", inline=False)
     embed.add_field(name="参加人数枠", value=cap, inline=True)
@@ -338,7 +348,7 @@ class EventGroup(app_commands.Group, name="event", description="イベント管�
         embed = discord.Embed(title="全イベント履歴", color=discord.Color.greyple())
         for ev in events:
             cap = f"{ev.min_participants}〜{ev.max_participants if ev.max_participants else '∞'}人"
-            status_label = "受付中" if ev.status == "open" else "受付終了"
+            status_label = _STATUS_LABEL.get(ev.status, ev.status)
             embed.add_field(
                 name=f"#{ev.id}　{ev.name}　[{status_label}]",
                 value=(
@@ -350,6 +360,21 @@ class EventGroup(app_commands.Group, name="event", description="イベント管�
                 inline=False,
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @app_commands.command(name="result", description="受付終了済みイベントの結果を入力する（主催者のみ）")
+    async def result(self, interaction: discord.Interaction) -> None:
+        events = get_closed_events_by_organizer(interaction.user.name)
+        if not events:
+            await interaction.response.send_message(
+                "結果を入力できるイベントがないよ（条件: 自分が主催 かつ 受付終了済み）",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_message(
+            "結果を入力するイベントを選んでね",
+            view=ResultEventSelectView(events),
+            ephemeral=True,
+        )
 
     @app_commands.command(name="list", description="登録済みイベントの一覧を表示する")
     async def list_events(self, interaction: discord.Interaction) -> None:

@@ -79,6 +79,34 @@ def close_event(event_id: int) -> None:
         conn.execute("UPDATE events SET status = 'closed' WHERE id = ?", (event_id,))
 
 
+def get_closed_events_by_organizer(organizer: str) -> list[Event]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM events WHERE organizer = ? AND status = 'closed' ORDER BY scheduled_start",
+            (organizer,),
+        ).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
+def has_results(event_id: int) -> bool:
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM event_results WHERE event_id = ?", (event_id,)
+        ).fetchone()
+    return row is not None
+
+
+def save_event_results(event_id: int, results: dict[str, tuple[str, int]]) -> None:
+    """results: {discord_user_id: (username, rank)}"""
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.executemany(
+            "INSERT INTO event_results (event_id, discord_user_id, username, rank) VALUES (?, ?, ?, ?)",
+            [(event_id, uid, username, rank) for uid, (username, rank) in results.items()],
+        )
+        conn.execute("UPDATE events SET status = 'finished' WHERE id = ?", (event_id,))
+
+
 def get_all_events() -> list[Event]:
     """受付中（open）のイベントのみ返す。"""
     with sqlite3.connect(DB_PATH) as conn:

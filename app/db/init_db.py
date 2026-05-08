@@ -30,6 +30,17 @@ def init_db() -> None:
         )
     """)
 
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS event_results (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id        INTEGER NOT NULL REFERENCES events(id),
+            discord_user_id TEXT    NOT NULL,
+            username        TEXT    NOT NULL,
+            rank            INTEGER NOT NULL,
+            recorded_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+
     # マイグレーション: status カラムが未存在なら追加
     columns = [row[1] for row in cur.execute("PRAGMA table_info(events)").fetchall()]
     if "status" not in columns:

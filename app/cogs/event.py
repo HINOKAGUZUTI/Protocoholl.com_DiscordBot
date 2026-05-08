@@ -5,7 +5,7 @@ from db.event_db import (
     insert_event, get_all_events, get_all_events_including_closed,
     get_events_by_organizer, get_participants_by_event,
     delete_event, close_event, get_closeable_events,
-    get_closed_events_by_organizer, Event,
+    get_closed_events_by_organizer, get_finished_events, get_event_results, Event,
 )
 from cogs.result import ResultEventSelectView
 
@@ -190,6 +190,31 @@ def _build_participants_embed(ev: Event) -> discord.Embed:
         embed.add_field(name="参加者", value=names, inline=False)
     else:
         embed.add_field(name="参加者", value="まだいないよ", inline=False)
+
+    if ev.status == "finished":
+        results = get_event_results(ev.id)
+        if results:
+            lines = "\n".join(f"{rank}位　{username}" for username, rank in results)
+            embed.add_field(name="結果", value=lines, inline=False)
+
+    return embed
+
+
+def _build_results_embed(ev: Event) -> discord.Embed:
+    results = get_event_results(ev.id)
+    embed = discord.Embed(
+        title=f"🏆　{ev.name}　結果",
+        color=discord.Color.gold(),
+    )
+    embed.add_field(
+        name="日時",
+        value=f"{ev.scheduled_start.strftime('%Y/%m/%d %H:%M')} 〜 {ev.scheduled_end.strftime('%H:%M')}",
+        inline=False,
+    )
+    embed.add_field(name="主催者", value=ev.organizer, inline=True)
+    if results:
+        lines = "\n".join(f"{rank}位　{username}" for username, rank in results)
+        embed.add_field(name="順位", value=lines, inline=False)
     return embed
 
 
@@ -306,10 +331,46 @@ class _CloseView(ui.View):
         self.add_item(_CloseSelect(events))
 
 
+class _ResultsSelect(ui.Select):
+    def __init__(self, events: list[Event]):
+        options = [
+            discord.SelectOption(
+                label=ev.name[:100],
+                value=str(ev.id),
+                description=ev.scheduled_start.strftime("%Y/%m/%d %H:%M")[:100],
+            )
+            for ev in events[:25]
+        ]
+        super().__init__(placeholder="結果を表示するイベントを選んでね", options=options)
+        self._event_map = {str(ev.id): ev for ev in events}
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        ev = self._event_map[self.values[0]]
+        await interaction.response.send_message(embed=_build_results_embed(ev))
+
+
+class _ResultsView(ui.View):
+    def __init__(self, events: list[Event]):
+        super().__init__(timeout=180)
+        self.add_item(_ResultsSelect(events))
+
+
 class EventGroup(app_commands.Group, name="event", description="イベント管理"):
     @app_commands.command(name="add", description="イベントを登録する")
     async def add(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(EventModal())
+
+    @app_commands.command(name="result", description="イベントの結果を表示する")
+    async def result(self, interaction: discord.Interaction) -> None:
+        events = get_finished_events()
+        if not events:
+            await interaction.response.send_message("結果が入力済みのイベントはないよ", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            "結果を表示するイベントを選んでね",
+            view=_ResultsView(events),
+            ephemeral=True,
+        )
 
     @app_commands.command(name="manage", description="自分のイベントの参加者を確認する")
     async def manage(self, interaction: discord.Interaction) -> None:
@@ -361,8 +422,8 @@ class EventGroup(app_commands.Group, name="event", description="イベント管�
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @app_commands.command(name="result", description="受付終了済みイベントの結果を入力する（主催者のみ）")
-    async def result(self, interaction: discord.Interaction) -> None:
+    @app_commands.command(name="finish", description="イベントを完了させ結果を入力する（主催者のみ）")
+    async def finish(self, interaction: discord.Interaction) -> None:
         events = get_closed_events_by_organizer(interaction.user.name)
         if not events:
             await interaction.response.send_message(

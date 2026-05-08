@@ -107,6 +107,25 @@ def save_event_results(event_id: int, results: dict[str, tuple[str, int]]) -> No
         conn.execute("UPDATE events SET status = 'finished' WHERE id = ?", (event_id,))
 
 
+def get_finished_events() -> list[Event]:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM events WHERE status = 'finished' ORDER BY scheduled_start"
+        ).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
+def get_event_results(event_id: int) -> list[tuple[str, int]]:
+    """(username, rank) を rank 昇順で返す。"""
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT username, rank FROM event_results WHERE event_id = ? ORDER BY rank, username",
+            (event_id,),
+        ).fetchall()
+    return [(r[0], r[1]) for r in rows]
+
+
 def get_all_events() -> list[Event]:
     """受付中（open）のイベントのみ返す。"""
     with sqlite3.connect(DB_PATH) as conn:

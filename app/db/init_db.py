@@ -41,10 +41,23 @@ def init_db() -> None:
         )
     """)
 
-    # マイグレーション: status カラムが未存在なら追加
-    columns = [row[1] for row in cur.execute("PRAGMA table_info(events)").fetchall()]
-    if "status" not in columns:
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            discord_user_id TEXT    PRIMARY KEY,
+            username        TEXT    NOT NULL,
+            rate            INTEGER NOT NULL DEFAULT 1000,
+            last_joined_at  TEXT
+        )
+    """)
+
+    # マイグレーション
+    event_cols = [row[1] for row in cur.execute("PRAGMA table_info(events)").fetchall()]
+    if "status" not in event_cols:
         cur.execute("ALTER TABLE events ADD COLUMN status TEXT NOT NULL DEFAULT 'open'")
+
+    user_cols = [row[1] for row in cur.execute("PRAGMA table_info(users)").fetchall()]
+    if "rate" not in user_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN rate INTEGER NOT NULL DEFAULT 1000")
 
     conn.commit()
     conn.close()

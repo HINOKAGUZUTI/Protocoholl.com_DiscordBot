@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 from db.init_db import init_db
 from cogs.event import EventGroup
+from cogs.rank import RankGroup
 from cogs.join import JoinView
 from db.event_db import get_all_events
 
@@ -19,6 +20,7 @@ tree = app_commands.CommandTree(client)
 guild = discord.Object(id=int(GUILD_ID)) if GUILD_ID else None
 
 tree.add_command(EventGroup(), guild=guild)
+tree.add_command(RankGroup(), guild=guild)
 
 
 @tree.command(name="hello", description="挨拶するよ！", guild=guild)

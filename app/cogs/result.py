@@ -7,6 +7,7 @@ from db.event_db import (
     has_results,
     save_event_results,
 )
+from db.user_db import register_users_if_not_exist, get_rates, calc_pairwise_elo, update_rates
 
 PAGE_SIZE = 5
 
@@ -85,10 +86,34 @@ class ResultModal(ui.Modal):
             )
         else:
             save_event_results(self._event.id, accumulated)
-            sorted_results = sorted(accumulated.values(), key=lambda x: x[1])
-            embed = discord.Embed(title=f"「{self._event.name}」結果入力完了", color=discord.Color.gold())
-            for username, rank in sorted_results:
-                embed.add_field(name=f"{rank}位", value=username, inline=True)
+
+            # ユーザー登録（未登録なら rate=1000 で追加）
+            register_users_if_not_exist(
+                [(uid, username) for uid, (username, _) in accumulated.items()]
+            )
+
+            # レーティング更新
+            current_rates = get_rates(list(accumulated.keys()))
+            rate_changes = calc_pairwise_elo(accumulated, current_rates)
+            update_rates(rate_changes)
+
+            # 結果 embed
+            sorted_results = sorted(
+                accumulated.items(), key=lambda x: x[1][1]
+            )
+            embed = discord.Embed(
+                title=f"「{self._event.name}」結果入力完了",
+                color=discord.Color.gold(),
+            )
+            for uid, (username, rank) in sorted_results:
+                change = rate_changes[uid]
+                sign = "+" if change >= 0 else ""
+                new_rate = current_rates[uid] + change
+                embed.add_field(
+                    name=f"{rank}位　{username}",
+                    value=f"{new_rate}  ({sign}{change})",
+                    inline=False,
+                )
             await interaction.response.send_message(embed=embed, ephemeral=True)
 
 

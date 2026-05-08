@@ -119,3 +119,27 @@ def register_users_if_not_exist(users: list[tuple[str, str]]) -> None:
             "INSERT OR IGNORE INTO users (discord_user_id, username) VALUES (?, ?)",
             users,
         )
+
+
+def get_user(discord_user_id: str) -> User | None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM users WHERE discord_user_id = ?", (discord_user_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    return User(
+        discord_user_id=row["discord_user_id"],
+        username=row["username"],
+        rate=row["rate"],
+        last_joined_at=datetime.fromisoformat(row["last_joined_at"]) if row["last_joined_at"] else None,
+    )
+
+
+def update_last_joined_at(discord_user_id: str, iso_str: str) -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "UPDATE users SET last_joined_at = ? WHERE discord_user_id = ?",
+            (iso_str, discord_user_id),
+        )

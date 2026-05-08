@@ -139,7 +139,7 @@ class EventModal(ui.Modal, title="イベントを登録"):
 
         insert_event(
             name=name_val,
-            organizer=interaction.user.name,
+            organizer=interaction.user.display_name,
             min_participants=min_val,
             max_participants=max_val,
             scheduled_start=start_dt,
@@ -149,7 +149,7 @@ class EventModal(ui.Modal, title="イベントを登録"):
         cap = f"{min_val}〜{max_val if max_val else '∞'}人"
         embed = discord.Embed(title="イベントを登録したよ！", color=discord.Color.green())
         embed.add_field(name="イベント名", value=name_val, inline=False)
-        embed.add_field(name="主催者", value=interaction.user.name, inline=True)
+        embed.add_field(name="主催者", value=interaction.user.display_name, inline=True)
         embed.add_field(name="参加人数", value=cap, inline=True)
         embed.add_field(
             name="日時",
@@ -374,7 +374,7 @@ class EventGroup(app_commands.Group, name="event", description="イベント管�
 
     @app_commands.command(name="manage", description="自分のイベントの参加者を確認する")
     async def manage(self, interaction: discord.Interaction) -> None:
-        events = get_events_by_organizer(interaction.user.name)
+        events = get_events_by_organizer(interaction.user.display_name)
         if not events:
             await interaction.response.send_message("あなたが立てたイベントはないよ", ephemeral=True)
             return
@@ -386,7 +386,7 @@ class EventGroup(app_commands.Group, name="event", description="イベント管�
 
     @app_commands.command(name="close", description="受付を終了する（主催者かつ下限人数を満たしたイベントのみ）")
     async def close(self, interaction: discord.Interaction) -> None:
-        events = get_closeable_events(interaction.user.name)
+        events = get_closeable_events(interaction.user.display_name)
         if not events:
             await interaction.response.send_message(
                 "受付を終了できるイベントがないよ\n（条件: 自分が主催 かつ 下限人数を満たしている）",
@@ -424,7 +424,7 @@ class EventGroup(app_commands.Group, name="event", description="イベント管�
 
     @app_commands.command(name="finish", description="イベントを完了させ結果を入力する（主催者のみ）")
     async def finish(self, interaction: discord.Interaction) -> None:
-        events = get_closed_events_by_organizer(interaction.user.name)
+        events = get_closed_events_by_organizer(interaction.user.display_name)
         if not events:
             await interaction.response.send_message(
                 "結果を入力できるイベントがないよ（条件: 自分が主催 かつ 受付終了済み）",
